@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    margin: 0;
+    min-height: 100vh;
+    @apply bg-[#F4F7FA] text-slate-900 transition-colors duration-200 antialiased selection:bg-teal-500 selection:text-white;
+    background-image: 
+      radial-gradient(circle at 10% 10%, rgba(186, 230, 253, 0.28) 0%, transparent 45%),
+      radial-gradient(circle at 90% 15%, rgba(204, 251, 241, 0.32) 0%, transparent 45%),
+      radial-gradient(circle at 50% 90%, rgba(224, 242, 254, 0.25) 0%, transparent 50%);
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background-color: #09090B;
+    @apply text-zinc-100;
+    background-image: 
+      radial-gradient(circle at 15% 15%, rgba(13, 148, 136, 0.08) 0%, transparent 45%),
+      radial-gradient(circle at 85% 20%, rgba(14, 116, 144, 0.07) 0%, transparent 45%),
+      radial-gradient(circle at 50% 85%, rgba(30, 41, 59, 0.28) 0%, transparent 50%);
+    background-attachment: fixed;
+  }
+}
+
+/* Dedicated print media styles for clean PDF export */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 15mm 15mm 15mm;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    font-size: 11pt !important;
+  }
+
+  /* Hide navigation, sidebar, floating buttons and interactive elements in print */
+  header,
+  aside,
+  nav,
+  button,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print\:block {
+    display: block !important;
+  }
+
+  /* Prevent card splitting mid-page */
+  .break-inside-avoid,
+  table,
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Force borders and backgrounds to print crisp */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

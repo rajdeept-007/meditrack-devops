@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: meditrack
+  labels:
+    app.kubernetes.io/name: meditrack
+    app.kubernetes.io/part-of: meditrack

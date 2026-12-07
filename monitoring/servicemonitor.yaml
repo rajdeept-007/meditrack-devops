@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: meditrack-backend
+  namespace: meditrack
+  labels:
+    app: meditrack-backend
+spec:
+  selector:
+    matchLabels:
+      app: meditrack-backend
+  namespaceSelector:
+    matchNames:
+      - meditrack
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s

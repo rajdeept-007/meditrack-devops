@@ -3,15 +3,31 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import text
+from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import settings
 from .database import engine, Base, AsyncSessionLocal, get_db
-from .models import User, Medicine, StockLevel, StockHistory, Alert, ReorderRequest, ExpiryDate
+from .models import (
+    User,
+    Medicine,
+    StockLevel,
+    StockHistory,
+    Alert,
+    ReorderRequest,
+    ExpiryDate,
+    Customer,
+    CustomerOrder,
+    Payment,
+)
 from .seed import seed_initial_data
 from .routers.api import api_router
-from .services.alert import check_expiry_alerts
+from .services.alert import (
+    check_expiry_alerts,
+    check_low_stock_alerts,
+    prepare_alert_email_payload,
+    dispatch_prepared_alert_email,
+)
 from .middleware.metrics import PrometheusMiddleware, metrics_response, update_domain_metrics
 
 logger = logging.getLogger(__name__)
@@ -19,7 +35,7 @@ SCHEDULER_ADVISORY_LOCK_ID = 948271
 
 
 async def run_expiry_and_metrics_job():
-    """Background task to evaluate expiring batches and refresh domain metrics."""
+    """Background task to evaluate expiring batches, stock alerts, email reminders, and metrics."""
     is_postgres = "postgresql" in settings.DATABASE_URL
     async with AsyncSessionLocal() as session:
         lock_acquired = False
@@ -34,9 +50,15 @@ async def run_expiry_and_metrics_job():
                     logger.debug("Skipping scheduled job: advisory lock held by another worker.")
                     return
 
-            await check_expiry_alerts(session)
+            new_expiry_alerts = await check_expiry_alerts(session)
+            new_stock_alerts = await check_low_stock_alerts(session)
+            newly_triggered = new_expiry_alerts + new_stock_alerts
+            email_payload = await prepare_alert_email_payload(session, newly_triggered) if newly_triggered else None
             await session.commit()
             await update_domain_metrics(session)
+
+            if email_payload:
+                await dispatch_prepared_alert_email(email_payload)
         except Exception as e:
             await session.rollback()
             logger.error(f"Error in background expiry and metrics job: {e}", exc_info=True)

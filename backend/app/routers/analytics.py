@@ -7,7 +7,8 @@ from ..schemas.analytics import (
     SummaryMetrics,
     DepartmentStockHealth,
     CriticalMedicineItem,
-    ConsumptionRateItem
+    ConsumptionRateItem,
+    AnalyticsOverview,
 )
 from ..services.auth import get_current_user
 from ..services import analytics as analytics_service
@@ -20,6 +21,13 @@ async def get_summary_metrics(
     _user = Depends(get_current_user)
 ):
     return await analytics_service.get_summary_metrics(db)
+
+@router.get("/overview", response_model=AnalyticsOverview)
+async def get_analytics_overview(
+    db: AsyncSession = Depends(get_db),
+    _user = Depends(get_current_user)
+):
+    return await analytics_service.get_analytics_overview(db)
 
 @router.get("/departments", response_model=List[DepartmentStockHealth])
 async def get_department_health(

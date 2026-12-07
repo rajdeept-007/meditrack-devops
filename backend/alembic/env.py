@@ -24,7 +24,10 @@ from app.models import (
     StockHistory,
     Alert,
     ReorderRequest,
-    ExpiryDate
+    ExpiryDate,
+    Customer,
+    CustomerOrder,
+    Payment
 )
 
 config = context.config

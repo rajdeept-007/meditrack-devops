@@ -15,5 +15,12 @@ class LoginRequest(BaseModel):
     email: EmailStr
     password: str
 
+class RegisterRequest(BaseModel):
+    full_name: Optional[str] = None
+    name: Optional[str] = None
+    email: EmailStr
+    password: str
+    role: Optional[str] = "viewer"
+
 class RefreshRequest(BaseModel):
     refresh_token: str

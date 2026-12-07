@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import List, Dict, Any, Optional
+from typing import List, Dict
 
 class DepartmentStockHealth(BaseModel):
     department: str
@@ -37,3 +37,47 @@ class AlertFrequencyItem(BaseModel):
     medicine_name: str
     alert_count: int
     severity: str
+
+class MonthlySalesPoint(BaseModel):
+    month: str
+    revenue: float
+    orders: int
+    is_upcoming: bool = False
+
+class TimeSlotCount(BaseModel):
+    slot: str
+    count: int
+
+class HeatmapDayRow(BaseModel):
+    day: str
+    slots: List[TimeSlotCount]
+
+class TopSellingMedicineItem(BaseModel):
+    medicine_id: str
+    medicine_name: str
+    category: str
+    units_sold: int
+    revenue: float
+
+class CategoryBreakdownItem(BaseModel):
+    category: str
+    count: int
+    total_stock: int
+
+class AnalyticsOverview(BaseModel):
+    total_revenue: float
+    total_profit: float
+    total_cost: float
+    average_order_value: float
+    total_customers: int
+    new_customers: int
+    returning_customers: int
+    total_orders: int
+    monthly_sales_series: List[MonthlySalesPoint]
+    yearly_monthly_series: Dict[str, List[MonthlySalesPoint]] = {}
+    annual_years_series: List[MonthlySalesPoint] = []
+    orders_by_time_heatmap: List[HeatmapDayRow]
+    top_selling_medicines: List[TopSellingMedicineItem]
+    weekly_top_selling_medicines: List[TopSellingMedicineItem] = []
+    monthly_top_selling_medicines: List[TopSellingMedicineItem] = []
+    category_breakdown: List[CategoryBreakdownItem]

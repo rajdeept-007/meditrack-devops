@@ -1,26 +1,33 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
+import { useLanguage } from '../context/LanguageContext';
 import {
-  LayoutDashboard,
+  LayoutGrid,
   Pill,
+  ClipboardPlus,
+  Truck,
+  Building2,
+  TrendingUp,
   Boxes,
-  BellRing,
-  ClipboardList,
-  BarChart3,
-  Users,
-  ShieldCheck,
-  Stethoscope,
-  Eye,
-  X
+  Settings,
+  UserCog,
+  X,
+  PanelLeft,
+  ChevronRight,
 } from 'lucide-react';
+import BrandLogo from './BrandLogo';
 
-export default function Sidebar({ isMobileOpen = false, onCloseMobile }) {
-  const { user, hasRole } = useAuth();
-  const { activeAlertsCount, pendingReordersCount } = useNotifications();
+export default function Sidebar({
+  isMobileOpen = false,
+  onCloseMobile,
+}) {
+  const { hasRole } = useAuth();
+  const { pendingReordersCount } = useNotifications();
+  const { t } = useLanguage();
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
-  // Close mobile drawer on Escape key
   useEffect(() => {
     if (!isMobileOpen) return;
     const handleKeyDown = (e) => {
@@ -32,191 +39,167 @@ export default function Sidebar({ isMobileOpen = false, onCloseMobile }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileOpen, onCloseMobile]);
 
-  const navLinkClass = ({ isActive }) =>
-    `flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
+  const navLinkClass = (compact) => ({ isActive }) =>
+    `relative flex items-center ${
+      compact ? 'justify-center px-0 mx-auto w-11 h-11' : 'justify-between gap-2.5 px-3.5 py-2.5'
+    } rounded-xl text-[13px] transition-all duration-150 border ${
       isActive
-        ? 'bg-teal-600/90 text-white shadow-sm shadow-teal-600/20 font-semibold dark:bg-teal-500/15 dark:text-teal-300 dark:border dark:border-teal-400/25'
-        : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100/80 dark:hover:bg-white/[0.05] hover:text-slate-900 dark:hover:text-zinc-100 border border-transparent'
+        ? 'bg-teal-50 text-teal-700 border-teal-200/80 font-semibold dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/25 shadow-xs'
+        : 'border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100 font-normal'
     }`;
 
-  const getRoleCardConfig = (role) => {
-    switch (role?.toLowerCase()) {
-      case 'admin':
-        return {
-          title: 'Admin Access',
-          subtitle: 'Full formulary, inventory, reorder & staff control.',
-          Icon: ShieldCheck,
-          cardClass: 'bg-emerald-500/[0.08] dark:bg-emerald-500/[0.1] border-emerald-500/20 dark:border-emerald-500/25',
-          iconColor: 'text-emerald-600 dark:text-emerald-400',
-          titleColor: 'text-emerald-900 dark:text-emerald-200',
-          descColor: 'text-emerald-700/80 dark:text-emerald-300/80',
-          badgeText: 'Admin',
-          badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
-        };
-      case 'pharmacist':
-        return {
-          title: 'Pharmacist Access',
-          subtitle: 'Stock adjustments, alert resolution & reorders.',
-          Icon: Stethoscope,
-          cardClass: 'bg-sky-500/[0.08] dark:bg-sky-500/[0.1] border-sky-500/20 dark:border-sky-500/25',
-          iconColor: 'text-sky-600 dark:text-sky-400',
-          titleColor: 'text-sky-900 dark:text-sky-200',
-          descColor: 'text-sky-700/80 dark:text-sky-300/80',
-          badgeText: 'Pharmacist',
-          badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25'
-        };
-      case 'viewer':
-      default:
-        return {
-          title: 'Viewer Access',
-          subtitle: 'Read-only clinical surveillance & analytics.',
-          Icon: Eye,
-          cardClass: 'bg-indigo-500/[0.08] dark:bg-indigo-500/[0.1] border-indigo-500/20 dark:border-indigo-500/25',
-          iconColor: 'text-indigo-600 dark:text-indigo-400',
-          titleColor: 'text-indigo-900 dark:text-indigo-200',
-          descColor: 'text-indigo-700/80 dark:text-indigo-300/80',
-          badgeText: 'Viewer',
-          badgeClass: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
-        };
-    }
-  };
+  const primaryItems = [
+    { to: '/', label: t('nav.overview', 'Overview'), icon: LayoutGrid, end: true },
+    { to: '/medicines', label: t('nav.medicines', 'Medicines'), icon: Pill },
+    { to: '/orders', label: t('nav.dispensing', 'Dispensing'), icon: ClipboardPlus },
+    {
+      to: '/reorders',
+      label: t('nav.reorders', 'Supplier Reorders'),
+      icon: Truck,
+      badge: pendingReordersCount,
+    },
+    { to: '/customers', label: t('nav.patientsWards', 'Patients & Wards'), icon: Building2 },
+    { to: '/sales', label: t('nav.clinicalAnalytics', 'Clinical Analytics'), icon: TrendingUp },
+    { to: '/stock', label: t('nav.stockAudit', 'Stock & Audit'), icon: Boxes },
+  ];
 
-  const roleConfig = getRoleCardConfig(user?.role);
-  const RoleIcon = roleConfig.Icon;
+  const renderSidebarBody = (isDrawer = false) => {
+    const compact = !isDrawer && isCollapsed;
 
-  const renderNavContent = () => (
-    <div className="flex flex-col">
-      {/* Primary Navigation Links */}
-      <div className="space-y-1">
-        <NavLink to="/" end className={navLinkClass} onClick={onCloseMobile}>
-          <div className="flex items-center space-x-3">
-            <LayoutDashboard className="w-4 h-4 shrink-0" />
-            <span>Dashboard</span>
-          </div>
-        </NavLink>
-
-        <NavLink to="/medicines" className={navLinkClass} onClick={onCloseMobile}>
-          <div className="flex items-center space-x-3">
-            <Pill className="w-4 h-4 shrink-0" />
-            <span>Medicines</span>
-          </div>
-        </NavLink>
-
-        <NavLink to="/stock" className={navLinkClass} onClick={onCloseMobile}>
-          <div className="flex items-center space-x-3">
-            <Boxes className="w-4 h-4 shrink-0" />
-            <span>Stock & Audit</span>
-          </div>
-        </NavLink>
-
-        <NavLink to="/alerts" className={navLinkClass} onClick={onCloseMobile}>
-          <div className="flex items-center space-x-3">
-            <BellRing className="w-4 h-4 shrink-0" />
-            <span>Alert Center</span>
-          </div>
-          {activeAlertsCount > 0 && (
-            <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-rose-500 text-white animate-pulse">
-              {activeAlertsCount}
-            </span>
-          )}
-        </NavLink>
-
-        <NavLink to="/reorders" className={navLinkClass} onClick={onCloseMobile}>
-          <div className="flex items-center space-x-3">
-            <ClipboardList className="w-4 h-4 shrink-0" />
-            <span>Reorders</span>
-          </div>
-          {pendingReordersCount > 0 && (
-            <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-500 text-white">
-              {pendingReordersCount}
-            </span>
-          )}
-        </NavLink>
-
-        <NavLink to="/analytics" className={navLinkClass} onClick={onCloseMobile}>
-          <div className="flex items-center space-x-3">
-            <BarChart3 className="w-4 h-4 shrink-0" />
-            <span>Analytics</span>
-          </div>
-        </NavLink>
-      </div>
-
-      {/* Hospital Admin Section - Admin Only */}
-      {hasRole(['admin']) && (
-        <div className="space-y-1 pt-4 mt-3 border-t border-slate-200/70 dark:border-white/[0.08]">
-          <div className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-            Hospital Admin
-          </div>
-          <NavLink to="/users" className={navLinkClass} onClick={onCloseMobile}>
-            <div className="flex items-center space-x-3">
-              <Users className="w-4 h-4 shrink-0" />
-              <span>User Management</span>
-            </div>
-          </NavLink>
-        </div>
-      )}
-
-      {/* Sleek Frosted Glass Role Access Card - Placed Directly Below Navigation (Above the fold) */}
-      <div className={`mt-6 p-3.5 rounded-2xl backdrop-blur-md border shadow-xs transition-all duration-200 ${roleConfig.cardClass}`}>
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center space-x-2">
-            <div className={`p-1.5 rounded-lg bg-white/70 dark:bg-white/[0.06] backdrop-blur-sm shadow-2xs ${roleConfig.iconColor}`}>
-              <RoleIcon className="w-4 h-4 shrink-0" />
-            </div>
-            <span className={`text-xs font-bold ${roleConfig.titleColor}`}>
-              {roleConfig.title}
-            </span>
-          </div>
-          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${roleConfig.badgeClass}`}>
-            {roleConfig.badgeText}
-          </span>
-        </div>
-        <p className={`text-[11px] leading-relaxed pl-0.5 ${roleConfig.descColor}`}>
-          {roleConfig.subtitle}
-        </p>
-      </div>
-    </div>
-  );
-
-  return (
-    <>
-      {/* Desktop Fixed Non-scrolling Sidebar */}
-      <aside className="hidden lg:flex w-64 shrink-0 h-full overflow-y-auto bg-white/75 dark:bg-[#111115]/75 backdrop-blur-xl border-r border-slate-200/70 dark:border-white/[0.08] flex-col p-4 transition-colors duration-200 print:hidden">
-        {renderNavContent()}
-      </aside>
-
-      {/* Mobile Slide-Over Drawer with Dimmed Backdrop */}
-      <div
-        className={`fixed inset-0 z-40 lg:hidden transition-opacity duration-300 ${
-          isMobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        {/* Backdrop overlay */}
+    return (
+      <div className={`flex flex-col h-full ${compact ? 'px-3' : 'px-4'} pb-5 select-none overflow-y-auto`}>
+        {/* Fixed Single-Row h-16 Brand Header */}
         <div
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
-          onClick={onCloseMobile}
-          aria-hidden="true"
-        />
-
-        {/* Drawer panel */}
-        <div
-          className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-white/95 dark:bg-[#111115]/95 backdrop-blur-2xl border-r border-slate-200/70 dark:border-white/[0.08] p-4 shadow-2xl flex flex-col justify-between transform transition-transform duration-300 ease-out ${
-            isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+          className={`h-16 shrink-0 flex items-center ${
+            compact ? 'justify-center' : 'justify-between px-1.5'
           }`}
         >
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-white/[0.08] mb-4">
-            <span className="text-sm font-bold text-slate-900 dark:text-zinc-50">Navigation</span>
+          <BrandLogo size="md" showWordmark={!compact} />
+          {isDrawer ? (
             <button
+              type="button"
               onClick={onCloseMobile}
-              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 rounded-lg cursor-pointer"
-              aria-label="Close menu"
+              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-white/[0.06] rounded-lg cursor-pointer transition-colors"
+              aria-label="Close navigation menu"
             >
               <X className="w-5 h-5" />
             </button>
-          </div>
-          <div className="flex-1 overflow-y-auto">
-            {renderNavContent()}
-          </div>
+          ) : !compact ? (
+            <button
+              type="button"
+              onClick={() => setIsCollapsed(true)}
+              className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-white/[0.06] rounded-lg cursor-pointer transition-all active:scale-[0.96]"
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+          ) : null}
+        </div>
+
+        {/* Main Hospital Navigation */}
+        <nav className="space-y-1.5 flex-1 pt-2" aria-label="Primary Navigation">
+          {primaryItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                title={compact ? item.label : undefined}
+                className={navLinkClass(compact)}
+                onClick={onCloseMobile}
+              >
+                <div className={`flex items-center ${compact ? 'justify-center' : 'gap-3 min-w-0'}`}>
+                  <Icon className="w-[18px] h-[18px] shrink-0" />
+                  {!compact && <span className="truncate">{item.label}</span>}
+                </div>
+                {item.badge > 0 && !compact && (
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 shrink-0">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                )}
+                {item.badge > 0 && compact && (
+                  <span className="w-2 h-2 rounded-full bg-amber-500 absolute top-2 right-2" />
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Utility Links (No Logout here; Logout lives only in Navbar dropdown) */}
+        <div className="mt-6 pt-4 border-t border-slate-200/80 dark:border-zinc-800/80 space-y-1.5">
+          <NavLink
+            to="/settings"
+            title={compact ? t('nav.settings', 'Settings') : undefined}
+            className={navLinkClass(compact)}
+            onClick={onCloseMobile}
+          >
+            <div className={`flex items-center ${compact ? 'justify-center' : 'gap-3 min-w-0'}`}>
+              <Settings className="w-[18px] h-[18px] shrink-0" />
+              {!compact && <span className="truncate">{t('nav.settings', 'Settings')}</span>}
+            </div>
+          </NavLink>
+
+          {hasRole(['admin']) && (
+            <NavLink
+              to="/users"
+              title={compact ? t('nav.userManagement', 'User Management') : undefined}
+              className={navLinkClass(compact)}
+              onClick={onCloseMobile}
+            >
+              <div className={`flex items-center ${compact ? 'justify-center' : 'gap-3 min-w-0'}`}>
+                <UserCog className="w-[18px] h-[18px] shrink-0" />
+                {!compact && (
+                  <span className="truncate">{t('nav.userManagement', 'User Management')}</span>
+                )}
+              </div>
+            </NavLink>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      {/* Fixed Desktop Sidebar with Edge Expand Chevron when Collapsed */}
+      <aside
+        className={`hidden lg:flex relative ${
+          isCollapsed ? 'w-20' : 'w-64'
+        } shrink-0 h-full bg-white dark:bg-[#0D0D10] border-r border-slate-200/80 dark:border-zinc-800/80 text-slate-800 dark:text-zinc-100 flex-col transition-all duration-300 ease-out print:hidden`}
+      >
+        {isCollapsed && (
+          <button
+            type="button"
+            onClick={() => setIsCollapsed(false)}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="absolute -right-3 top-5 z-40 w-6 h-6 rounded-full bg-white dark:bg-[#121215] border border-slate-200 dark:border-zinc-700 text-slate-500 dark:text-zinc-300 hover:text-teal-600 dark:hover:text-emerald-400 shadow-md flex items-center justify-center transition-all cursor-pointer hover:scale-105"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {renderSidebarBody(false)}
+      </aside>
+
+      {/* Mobile Slide-Over Drawer */}
+      <div
+        className={`fixed inset-0 z-50 lg:hidden transition-opacity duration-300 ${
+          isMobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <div
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+        <div
+          className={`fixed inset-y-0 left-0 z-50 w-64 max-w-[82vw] bg-white dark:bg-[#0D0D10] border-r border-slate-200/80 dark:border-zinc-800/80 text-slate-800 dark:text-zinc-100 shadow-2xl transform transition-transform duration-300 ease-out ${
+            isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {renderSidebarBody(true)}
         </div>
       </div>
     </>

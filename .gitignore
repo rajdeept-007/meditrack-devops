@@ -1,8 +1,18 @@
 # Environment files
 .env
-backend/.env
-*.env
-*.env.local
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Secrets, Keys & Credentials
+*.pem
+*.key
+*.crt
+*.p12
+*credentials*.json
+.aws/
 
 # Databases & SQLite
 *.db
@@ -14,6 +24,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 venv/
+.venv/
 backend/venv/
 .pytest_cache/
 .coverage
@@ -29,7 +40,7 @@ dist-ssr/
 
 # OS Metadata & Junk
 .DS_Store
-*/.DS_Store
+**/.DS_Store
 __MACOSX/
 */__MACOSX/
 Thumbs.db

@@ -4,8 +4,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..models.user import User
-from ..schemas.user import UserCreate, UserUpdate
-from .auth import get_password_hash
+from ..schemas.user import UserCreate, UserUpdate, UserProfileUpdate, UserPasswordUpdate
+from .auth import get_password_hash, verify_password
 
 
 async def create_user(db: AsyncSession, user_in: UserCreate):
@@ -24,6 +24,11 @@ async def create_user(db: AsyncSession, user_in: UserCreate):
         password_hash=hashed,
         role=user_in.role,
         department=user_in.department,
+        phone=user_in.phone,
+        employee_id=user_in.employee_id,
+        date_of_birth=user_in.date_of_birth,
+        address=user_in.address,
+        email_notifications=user_in.email_notifications,
         is_active=True,
         created_at=datetime.utcnow(),
     )
@@ -75,6 +80,32 @@ async def update_user(db: AsyncSession, user_id: str, user_in: UserUpdate):
     await db.commit()
     await db.refresh(user)
     return user
+
+
+async def update_my_profile(db: AsyncSession, current_user: User, profile_in: UserProfileUpdate) -> User:
+    data = profile_in.model_dump(exclude_unset=True)
+    new_name = data.pop("full_name", None) or data.pop("name", None)
+    if new_name is not None and new_name.strip():
+        current_user.name = new_name.strip()
+
+    for key in ("phone", "date_of_birth", "address", "email_notifications"):
+        if key in data and data[key] is not None:
+            setattr(current_user, key, data[key])
+
+    await db.commit()
+    await db.refresh(current_user)
+    return current_user
+
+
+async def update_my_password(db: AsyncSession, current_user: User, pw_in: UserPasswordUpdate) -> str:
+    if not verify_password(pw_in.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect"
+        )
+    current_user.password_hash = get_password_hash(pw_in.new_password)
+    await db.commit()
+    return "Password updated successfully"
 
 
 async def delete_user(db: AsyncSession, user_id: str) -> bool:

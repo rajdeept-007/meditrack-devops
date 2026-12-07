@@ -27,7 +27,7 @@ echo "Resetting database schema and re-seeding initial hospital formulary..."
 $PYTHON_BIN -c "
 import asyncio
 from app.database import engine, Base, AsyncSessionLocal
-from app.models import User, Medicine, StockLevel, StockHistory, Alert, ReorderRequest, ExpiryDate
+from app.models import User, Medicine, StockLevel, StockHistory, Alert, ReorderRequest, ExpiryDate, Customer, CustomerOrder, Payment
 from app.seed import seed_initial_data
 
 async def run_seed():

@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: meditrack-config
+  namespace: meditrack
+  labels:
+    app.kubernetes.io/name: meditrack
+data:
+  APP_NAME: "MediTrack API"
+  ENVIRONMENT: "production"
+  DEBUG: "false"
+  CORS_ORIGINS: "*"
+  ENABLE_SCHEDULER: "true"
+  POSTGRES_DB: "meditrack_db"
+  SMTP_ENABLED: "true"
+  SMTP_HOST: "smtp.gmail.com"
+  SMTP_PORT: "587"
+  SMTP_USER: "your-email@gmail.com"
+  SMTP_FROM_EMAIL: "your-email@gmail.com"
+  ALERT_RECIPIENT_EMAIL: "pharmacy-alerts@hospital.org"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: meditrack-secrets
+  namespace: meditrack
+  labels:
+    app.kubernetes.io/name: meditrack
+type: Opaque
+stringData:
+  POSTGRES_USER: "meditrack"
+  POSTGRES_PASSWORD: "CHANGE_ME"
+  DATABASE_URL: "postgresql+asyncpg://meditrack:CHANGE_ME@postgres:5432/meditrack_db"
+  JWT_SECRET_KEY: "CHANGE_ME"
+  SMTP_PASSWORD: "${SMTP_PASSWORD}"

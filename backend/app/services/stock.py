@@ -1,7 +1,7 @@
 import uuid
 from typing import List, Optional
 from datetime import datetime
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import select, desc
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models.medicine import Medicine
 from ..models.stock import StockLevel, StockHistory
 from ..schemas.stock import StockLevelItem, StockHistoryResponse
-from .alert import check_and_generate_stock_alerts_and_reorders
+from .alert import (
+    check_and_generate_stock_alerts_and_reorders,
+    prepare_alert_email_payload,
+    dispatch_prepared_alert_email,
+)
 from .medicine import calculate_stock_status
 
 VALID_CHANGE_REASONS = [
@@ -69,7 +73,8 @@ async def update_stock_level(
     new_quantity: int,
     change_reason: str,
     user_id: str,
-    notes: Optional[str] = None
+    notes: Optional[str] = None,
+    background_tasks: Optional[BackgroundTasks] = None,
 ) -> StockLevelItem:
     # DATA INTEGRITY: Inventory quantity cannot be negative
     if new_quantity < 0:
@@ -122,11 +127,13 @@ async def update_stock_level(
         await db.flush()
 
         # Evaluate threshold alerts and auto-reorder triggers
-        await check_and_generate_stock_alerts_and_reorders(
+        created_alerts = await check_and_generate_stock_alerts_and_reorders(
             db, medicine_id, new_quantity, user_id
         )
 
+        email_payload = await prepare_alert_email_payload(db, created_alerts)
         await db.commit()
+        await dispatch_prepared_alert_email(email_payload, background_tasks=background_tasks)
     except Exception as exc:
         await db.rollback()
         if isinstance(exc, HTTPException):
@@ -138,11 +145,43 @@ async def update_stock_level(
 
     return await get_stock_level(db, medicine_id)
 
+async def get_recent_audit_history(
+    db: AsyncSession,
+    limit: int = 12,
+    user_id: Optional[str] = None,
+) -> List[StockHistoryResponse]:
+    stmt = (
+        select(StockHistory)
+        .options(selectinload(StockHistory.user), selectinload(StockHistory.medicine))
+        .order_by(desc(StockHistory.changed_at))
+        .limit(max(1, min(limit, 50)))
+    )
+    if user_id:
+        stmt = stmt.where(StockHistory.changed_by == user_id)
+
+    result = await db.execute(stmt)
+    histories = result.scalars().all()
+    return [
+        StockHistoryResponse(
+            id=h.id,
+            medicine_id=h.medicine_id,
+            medicine_name=h.medicine.name if h.medicine else None,
+            old_quantity=h.old_quantity,
+            new_quantity=h.new_quantity,
+            change_reason=h.change_reason,
+            changed_by_name=h.user.name if h.user else "System",
+            changed_at=h.changed_at,
+            notes=h.notes,
+        )
+        for h in histories
+    ]
+
+
 async def get_stock_history(db: AsyncSession, medicine_id: str) -> List[StockHistoryResponse]:
     stmt = (
         select(StockHistory)
         .where(StockHistory.medicine_id == medicine_id)
-        .options(selectinload(StockHistory.user))
+        .options(selectinload(StockHistory.user), selectinload(StockHistory.medicine))
         .order_by(desc(StockHistory.changed_at))
     )
     result = await db.execute(stmt)
@@ -152,6 +191,7 @@ async def get_stock_history(db: AsyncSession, medicine_id: str) -> List[StockHis
         StockHistoryResponse(
             id=h.id,
             medicine_id=h.medicine_id,
+            medicine_name=h.medicine.name if h.medicine else None,
             old_quantity=h.old_quantity,
             new_quantity=h.new_quantity,
             change_reason=h.change_reason,

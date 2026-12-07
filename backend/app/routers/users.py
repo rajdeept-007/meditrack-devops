@@ -4,11 +4,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models.user import User
-from ..schemas.user import UserCreate, UserUpdate, UserResponse
-from ..services.auth import require_roles
+from ..schemas.user import UserCreate, UserUpdate, UserProfileUpdate, UserPasswordUpdate, UserResponse
+from ..services.auth import get_current_user, require_roles
 from ..services import user as user_service
 
 router = APIRouter(prefix="/api/users", tags=["Users"])
+
+@router.put("/me/profile", response_model=UserResponse)
+async def update_my_profile(
+    profile_in: UserProfileUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    return await user_service.update_my_profile(db, current_user, profile_in)
+
+@router.put("/me/password")
+async def update_my_password(
+    pw_in: UserPasswordUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    msg = await user_service.update_my_password(db, current_user, pw_in)
+    return {"message": msg}
 
 @router.get("/", response_model=List[UserResponse])
 async def list_users(

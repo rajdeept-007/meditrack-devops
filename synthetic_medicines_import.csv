@@ -1,0 +1,26 @@
+name,generic_name,category,department,schedule_type,batch_number,quantity,unit,unit_price,min_threshold,expiry_date,supplier_name
+Amoxicillin Trihydrate,Amoxicillin,Antibiotics,Pediatrics,Schedule H,RESTOCK-AMX-26,60,capsules,145.00,40,2027-09-15,Pfizer Pharmaceuticals
+Meropenem,Meropenem,Antibiotics,ICU,Schedule H1,RESTOCK-MER-26,40,vials,1150.00,30,2027-10-20,AstraZeneca India
+Vancomycin HCl,Vancomycin,Antibiotics,ICU,Schedule H1,RESTOCK-VAN-26,55,vials,680.00,25,2027-08-10,Mylan Institutional
+Piperacillin-Tazobactam,Piperacillin + Tazobactam,Antibiotics,ICU,Schedule H1,RESTOCK-PIP-26,45,vials,890.00,20,2027-07-18,Wyeth Pharmaceuticals
+Ceftriaxone Sodium,Ceftriaxone,Antibiotics,Emergency,Schedule H1,RESTOCK-CEF-26,50,vials,210.00,35,2027-11-25,Roche Laboratories
+Dolo 650mg,Paracetamol,Pain Relievers,General Medicine,OTC,RESTOCK-DOL-26,120,tablets,34.00,80,2028-01-15,Micro Labs Ltd
+Morphine Sulfate,Morphine,Pain Relievers,ICU,Narcotic,RESTOCK-MOR-26,35,ampoules,320.00,30,2027-06-30,Hospira Healthcare
+Fentanyl Citrate,Fentanyl,Pain Relievers,Surgical,Narcotic,RESTOCK-FEN-26,30,mcg/ml ampoules,410.00,25,2027-07-12,Verge Pharma
+Shelcal 500mg,Calcium + Vitamin D3,Vitamins & Supplements,Orthopedics,OTC,RESTOCK-SHL-26,80,tablets,138.00,60,2028-02-28,Torrent Pharma
+Remdesivir 100mg IV,Remdesivir,Antiviral Drugs,ICU,Schedule H1,RESTOCK-REM-26,25,vials,1850.00,20,2027-09-01,Hetero Healthcare
+Insulin Regular Human,Regular Insulin,Diabetes Care,ICU,Schedule H,RESTOCK-INS-26,40,units/ml vials,380.00,40,2027-08-22,Biocon Biologics
+Norepinephrine Bitartrate,Norepinephrine,Cardiovascular,ICU,Schedule H,RESTOCK-NOR-26,45,mg/4ml ampoules,295.00,35,2027-09-30,Alkem Laboratories
+Dopamine HCl,Dopamine,Cardiovascular,ICU,Schedule H,RESTOCK-DOP-26,30,mg/5ml vials,155.00,20,2027-10-14,Neon Laboratories
+Enoxaparin Sodium,Enoxaparin,Cardiovascular,Surgical,Schedule H,RESTOCK-ENO-26,50,mg/0.4ml syringes,520.00,40,2027-12-05,Sanofi India
+Methylprednisolone Sodium,Methylprednisolone,Respiratory Medicines,ICU,Schedule H,RESTOCK-MPS-26,45,vials,245.00,35,2027-11-11,Pfizer India
+Cefuroxime Axetil 500mg,Cefuroxime,Antibiotics,General Medicine,Schedule H,NEW-CFU-2601,90,tablets,265.00,30,2027-09-18,GlaxoSmithKline India
+Aceclofenac + Paracetamol,Aceclofenac + Paracetamol,Pain Relievers,Orthopedics,Schedule H,NEW-ACP-2602,140,tablets,115.00,45,2027-10-22,Ipca Laboratories
+Vitamin K1 Injection,Phytomenadione,Vitamins & Supplements,ICU,Schedule H,NEW-VK1-2603,65,ampoules,190.00,25,2027-08-08,Roche Laboratories
+Posaconazole 300mg IV,Posaconazole,Antiviral Drugs,ICU,Schedule H1,NEW-POS-2604,24,vials,2450.00,15,2027-07-29,MSD India
+Linagliptin 5mg,Linagliptin,Diabetes Care,Endocrinology,Schedule H,NEW-LIN-2605,110,tablets,415.00,35,2027-12-19,Boehringer Ingelheim India
+Sacubitril-Valsartan 50mg,Sacubitril + Valsartan,Cardiovascular,Cardiology,Schedule H,NEW-SAC-2606,85,tablets,720.00,30,2027-11-04,Novartis India
+Omalizumab 150mg,Omalizumab,Allergy Medication,Respiratory,Schedule H1,NEW-OMA-2607,18,vials,4200.00,10,2027-09-12,Novartis India
+Fluticasone Propionate Nebules,Fluticasone,Respiratory Medicines,Pediatrics,Schedule H,NEW-FLU-2608,75,nebules,210.00,30,2027-10-30,Cipla Ltd
+Rifampicin 450mg,Rifampicin,Antibiotics,General Medicine,Schedule H1,NEW-RIF-2609,120,capsules,98.00,40,2028-01-20,Lupin Ltd
+Tapentadol 50mg,Tapentadol HCl,Pain Relievers,Orthopedics,Narcotic,NEW-TAP-2610,48,tablets,310.00,25,2027-08-27,Johnson & Johnson India

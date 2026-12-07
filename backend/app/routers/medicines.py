@@ -1,10 +1,11 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, UploadFile, File, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models.user import User
-from ..schemas.medicine import MedicineCreate, MedicineUpdate, MedicineResponse
+from ..schemas.medicine import MedicineCreate, MedicineUpdate, MedicineResponse, CSVImportResponse
 from ..services.auth import get_current_user, require_roles
 from ..services.openfda import fetch_openfda_drug_info
 from ..services import medicine as medicine_service
@@ -21,6 +22,25 @@ async def openfda_lookup(
     if not info:
         return {"found": False, "message": "No OpenFDA record found for this query", "data": None}
     return {"found": True, "data": info}
+
+@router.get("/import-template")
+async def download_import_template(_user: User = Depends(get_current_user)):
+    """Download sample CSV template for bulk pharmacy inventory import."""
+    csv_data = medicine_service.generate_csv_template_content()
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=meditrack_inventory_template.csv"}
+    )
+
+@router.post("/import-csv", response_model=CSVImportResponse)
+async def import_medicines_csv(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "pharmacist"]))
+):
+    """Bulk import or restock medicines from an uploaded CSV file."""
+    return await medicine_service.import_medicines_csv(db=db, file=file, user_id=current_user.id)
 
 @router.get("/", response_model=List[MedicineResponse])
 async def list_medicines(

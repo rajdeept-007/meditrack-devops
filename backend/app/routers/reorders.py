@@ -30,6 +30,7 @@ async def create_reorder_request(
     )
 
 @router.put("/{reorder_id}", response_model=ReorderResponse)
+@router.patch("/{reorder_id}", response_model=ReorderResponse)
 async def update_reorder_status(
     reorder_id: str,
     update_in: ReorderUpdateStatus,

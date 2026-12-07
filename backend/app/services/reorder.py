@@ -24,6 +24,7 @@ def serialize_reorder(r: ReorderRequest) -> ReorderResponse:
         id=r.id,
         medicine_id=r.medicine_id,
         medicine_name=r.medicine.name if r.medicine else "Unknown",
+        generic_name=r.medicine.generic_name if r.medicine else None,
         supplier_name=r.medicine.supplier_name if r.medicine else None,
         supplier_contact=r.medicine.supplier_contact if r.medicine else None,
         requested_qty=r.requested_qty,
@@ -140,13 +141,25 @@ async def update_reorder_status(
     now = datetime.utcnow()
     try:
         reorder.status = new_status
+        custom_qty = update_in.quantity_requested if update_in.quantity_requested is not None else update_in.requested_qty
+        if custom_qty is not None:
+            if custom_qty <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Reorder quantity must be greater than zero"
+                )
+            reorder.requested_qty = custom_qty
+
         if update_in.notes:
             reorder.notes = update_in.notes
 
         if new_status == "ordered":
             reorder.ordered_at = now
-            if update_in.expected_date:
-                reorder.expected_date = update_in.expected_date
+            exp_dt = update_in.expected_delivery_date or update_in.expected_date
+            if exp_dt:
+                reorder.expected_date = exp_dt
+            elif not reorder.expected_date:
+                reorder.expected_date = date.fromordinal(now.date().toordinal() + 3)
 
         elif new_status == "cancelled":
             reorder.cancelled_reason = update_in.cancelled_reason or "Cancelled by pharmacist"

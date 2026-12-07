@@ -24,6 +24,17 @@ export const AuthProvider = ({ children }) => {
     }
   }, [clearAuthData]);
 
+  const refreshUser = useCallback(async () => {
+    try {
+      const res = await api.get('/auth/me');
+      setUser(res.data);
+      localStorage.setItem('meditrack_user', JSON.stringify(res.data));
+      return res.data;
+    } catch (err) {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
 
@@ -67,13 +78,48 @@ export const AuthProvider = ({ children }) => {
     return meRes.data;
   };
 
+  const register = async ({ full_name, email, password, role = 'viewer' }) => {
+    const res = await api.post('/auth/register', {
+      full_name,
+      name: full_name,
+      email,
+      password,
+      role,
+    });
+    const { access_token, refresh_token } = res.data;
+    localStorage.setItem('meditrack_access_token', access_token);
+    localStorage.setItem('meditrack_refresh_token', refresh_token);
+
+    const meRes = await api.get('/auth/me');
+    setUser(meRes.data);
+    localStorage.setItem('meditrack_user', JSON.stringify(meRes.data));
+    return meRes.data;
+  };
+
+  const updateUserState = useCallback((updatedUser) => {
+    if (!updatedUser) return;
+    setUser(updatedUser);
+    localStorage.setItem('meditrack_user', JSON.stringify(updatedUser));
+  }, []);
+
   const hasRole = (allowedRoles) => {
     if (!user || !user.role) return false;
     return allowedRoles.includes(user.role);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasRole }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        logout,
+        refreshUser,
+        updateUserState,
+        hasRole,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

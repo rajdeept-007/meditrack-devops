@@ -3,26 +3,86 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    font-family: 'Poppins', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
   body {
     margin: 0;
     min-height: 100vh;
-    @apply bg-[#F4F7FA] text-slate-900 transition-colors duration-200 antialiased selection:bg-teal-500 selection:text-white;
-    background-image: 
-      radial-gradient(circle at 10% 10%, rgba(186, 230, 253, 0.28) 0%, transparent 45%),
-      radial-gradient(circle at 90% 15%, rgba(204, 251, 241, 0.32) 0%, transparent 45%),
-      radial-gradient(circle at 50% 90%, rgba(224, 242, 254, 0.25) 0%, transparent 50%);
-    background-attachment: fixed;
+    font-family: 'Poppins', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    @apply bg-[#F8FAFC] text-slate-900 transition-colors duration-200 antialiased selection:bg-teal-500/20 selection:text-teal-900;
   }
 
   .dark body {
     background-color: #09090B;
-    @apply text-zinc-100;
-    background-image: 
-      radial-gradient(circle at 15% 15%, rgba(13, 148, 136, 0.08) 0%, transparent 45%),
-      radial-gradient(circle at 85% 20%, rgba(14, 116, 144, 0.07) 0%, transparent 45%),
-      radial-gradient(circle at 50% 85%, rgba(30, 41, 59, 0.28) 0%, transparent 50%);
-    background-attachment: fixed;
+    @apply text-zinc-100 selection:bg-emerald-500/25 selection:text-emerald-200;
   }
+}
+
+/* Crisp teal & emerald diagonal stripe pattern for active chart bars */
+.bar-stripes-emerald {
+  background-color: #14b8a6;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #0f766e,
+    #0f766e 5px,
+    #2dd4bf 5px,
+    #2dd4bf 11px
+  );
+}
+
+.dark .bar-stripes-emerald {
+  background-color: #10b981;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #059669,
+    #059669 5px,
+    #34d399 5px,
+    #34d399 11px
+  );
+}
+
+/* Heatmap diagonal stripe tile for 1,000> bracket */
+.heatmap-stripes {
+  background-color: #f1f5f9;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(13, 148, 136, 0.22),
+    rgba(13, 148, 136, 0.22) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+}
+
+.dark .heatmap-stripes {
+  background-color: #18181C;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(16, 185, 129, 0.28),
+    rgba(16, 185, 129, 0.28) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+}
+
+/* Clean neutral custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.14);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 /* Dedicated print media styles for clean PDF export */
@@ -39,7 +99,6 @@
     font-size: 11pt !important;
   }
 
-  /* Hide navigation, sidebar, floating buttons and interactive elements in print */
   header,
   aside,
   nav,
@@ -58,7 +117,6 @@
     display: block !important;
   }
 
-  /* Prevent card splitting mid-page */
   .break-inside-avoid,
   table,
   tr {
@@ -66,7 +124,6 @@
     page-break-inside: avoid !important;
   }
 
-  /* Force borders and backgrounds to print crisp */
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;

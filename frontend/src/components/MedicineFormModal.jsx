@@ -1,18 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../api/client';
 import { useMedicines } from '../hooks/useMedicines';
-import { X, Sparkles, Loader2, AlertCircle } from 'lucide-react';
+import { X, Sparkles, Loader2, AlertCircle, Check, ChevronDown } from 'lucide-react';
 
 const DEPARTMENTS = [
+  'General Medicine',
   'Emergency',
   'ICU',
   'Cardiology',
   'Oncology',
   'Pediatrics',
-  'General Medicine',
   'Surgical',
   'Neurology',
-  'Orthopedics'
+  'Orthopedics',
 ];
 
 const CATEGORIES = [
@@ -24,8 +25,13 @@ const CATEGORIES = [
   'Bronchodilators',
   'Endocrine',
   'Oncology',
-  'Neurology'
+  'Neurology',
+  'Vitamins & Supplements',
+  'Antiviral Drugs',
+  'Allergy Medication',
 ];
+
+const DRUG_SCHEDULES = ['OTC', 'Schedule H', 'Schedule H1', 'Narcotic'];
 
 export default function MedicineFormModal({ medicine, onClose, onSuccess }) {
   const isEditing = Boolean(medicine?.id);
@@ -36,8 +42,10 @@ export default function MedicineFormModal({ medicine, onClose, onSuccess }) {
     generic_name: '',
     category: CATEGORIES[0],
     department: DEPARTMENTS[0],
+    schedule_type: 'Schedule H',
     dosage: '500',
     unit: 'tablets',
+    unit_price: '120',
     supplier_name: '',
     supplier_contact: '',
     min_threshold: 20,
@@ -45,39 +53,142 @@ export default function MedicineFormModal({ medicine, onClose, onSuccess }) {
     storage_req: 'Room Temp (20-25°C)',
     initial_stock: 50,
     initial_batch_number: 'LOT-2026-INIT',
-    initial_expiry_date: new Date(Date.now() + 180 * 86400000).toISOString().split('T')[0]
+    initial_expiry_date: new Date(Date.now() + 180 * 86400000).toISOString().split('T')[0],
   });
 
   const [fdaLoading, setFdaLoading] = useState(false);
   const [fdaMessage, setFdaMessage] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const suggestBoxRef = useRef(null);
+  const skipNextAutocompleteRef = useRef(false);
+
   useEffect(() => {
     if (medicine) {
+      skipNextAutocompleteRef.current = true;
       setFormData({
         name: medicine.name || '',
         generic_name: medicine.generic_name || '',
         category: medicine.category || CATEGORIES[0],
         department: medicine.department || DEPARTMENTS[0],
+        schedule_type: medicine.schedule_type || 'Schedule H',
         dosage: medicine.dosage || '500',
         unit: medicine.unit || 'tablets',
+        unit_price: String(medicine.unit_price ?? 120),
         supplier_name: medicine.supplier_name || '',
         supplier_contact: medicine.supplier_contact || '',
         min_threshold: medicine.min_threshold ?? 20,
         description: medicine.description || '',
         storage_req: medicine.storage_req || 'Room Temp (20-25°C)',
-        initial_stock: 50,
-        initial_batch_number: 'LOT-2026-INIT',
-        initial_expiry_date: new Date(Date.now() + 180 * 86400000).toISOString().split('T')[0]
+        initial_stock: medicine.current_stock ?? 50,
+        initial_batch_number: medicine.batch_number || 'LOT-2026-INIT',
+        initial_expiry_date: new Date(Date.now() + 180 * 86400000).toISOString().split('T')[0],
       });
     }
   }, [medicine]);
 
-  const handleOpenFdaSearch = async () => {
+  // Close autocomplete dropdown on outside click
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (suggestBoxRef.current && !suggestBoxRef.current.contains(e.target)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
+
+  // Live OpenFDA autocomplete as the user types a drug name
+  useEffect(() => {
+    if (skipNextAutocompleteRef.current) {
+      skipNextAutocompleteRef.current = false;
+      return;
+    }
+    const q = (formData.name || '').trim();
+    if (q.length < 3 || isEditing) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setFdaLoading(true);
+      try {
+        const list = [];
+        try {
+          const clean = encodeURIComponent(q.replace(/"/g, ''));
+          const resp = await fetch(
+            `https://api.fda.gov/drug/label.json?search=openfda.brand_name:${clean}*+openfda.generic_name:${clean}*&limit=5`
+          );
+          if (resp.ok) {
+            const json = await resp.json();
+            (json.results || []).forEach((r) => {
+              const fda = r.openfda || {};
+              const brand = fda.brand_name?.[0];
+              const generic = fda.generic_name?.[0] || fda.substance_name?.[0];
+              if (brand || generic) {
+                list.push({
+                  name: brand || generic,
+                  generic_name: generic || brand,
+                  manufacturer: fda.manufacturer_name?.[0] || '',
+                  dosage_form: fda.dosage_form?.[0] || '',
+                  description: (r.indications_and_usage?.[0] || r.description?.[0] || '').slice(0, 420),
+                  storage_req: (r.storage_and_handling?.[0] || '').slice(0, 180),
+                });
+              }
+            });
+          }
+        } catch {
+          // Fallback to backend OpenFDA endpoint below
+        }
+
+        if (list.length === 0) {
+          const payload = await openfdaLookup(q);
+          if (payload?.found && payload?.data) {
+            list.push(payload.data);
+          }
+        }
+
+        if (!cancelled) {
+          setSuggestions(list);
+          setShowSuggestions(list.length > 0);
+        }
+      } catch {
+        if (!cancelled) setSuggestions([]);
+      } finally {
+        if (!cancelled) setFdaLoading(false);
+      }
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [formData.name, isEditing, openfdaLookup]);
+
+  const applySuggestion = (s) => {
+    skipNextAutocompleteRef.current = true;
+    setFormData((prev) => ({
+      ...prev,
+      name: s.name || prev.name,
+      generic_name: s.generic_name || s.active_ingredient || prev.generic_name,
+      supplier_name: s.manufacturer || prev.supplier_name,
+      description: s.description || prev.description,
+      storage_req: s.storage_req || prev.storage_req,
+      unit: s.dosage_form ? s.dosage_form.toLowerCase() : prev.unit,
+    }));
+    setShowSuggestions(false);
+    setFdaMessage('Autofilled medicine formulation from live OpenFDA registry.');
+  };
+
+  const handleManualOpenFdaLookup = async () => {
     const q = (formData.name || formData.generic_name || '').trim();
     if (q.length < 2) {
-      setFdaMessage('Please enter at least 2 characters in medicine or generic name first.');
+      setFdaMessage('Enter at least 2 characters in medicine name first.');
       return;
     }
     setFdaLoading(true);
@@ -85,21 +196,12 @@ export default function MedicineFormModal({ medicine, onClose, onSuccess }) {
     try {
       const payload = await openfdaLookup(q);
       if (payload?.found && payload?.data) {
-        const fda = payload.data;
-        setFormData((prev) => ({
-          ...prev,
-          generic_name: fda.generic_name || fda.active_ingredient || prev.generic_name,
-          supplier_name: fda.manufacturer || prev.supplier_name,
-          description: fda.description || prev.description,
-          storage_req: fda.storage_req || prev.storage_req,
-          unit: fda.dosage_form ? fda.dosage_form.toLowerCase() : prev.unit
-        }));
-        setFdaMessage('✨ Found and autofilled data from OpenFDA drug labels!');
+        applySuggestion(payload.data);
       } else {
-        setFdaMessage('No direct OpenFDA record found; you can fill details manually.');
+        setFdaMessage('No OpenFDA record matched; please complete fields manually.');
       }
-    } catch (e) {
-      setFdaMessage('OpenFDA query timed out or failed. You can fill details manually.');
+    } catch {
+      setFdaMessage('OpenFDA lookup unavailable; please complete fields manually.');
     } finally {
       setFdaLoading(false);
     }
@@ -111,28 +213,32 @@ export default function MedicineFormModal({ medicine, onClose, onSuccess }) {
     setError('');
 
     try {
+      const priceVal = parseFloat(formData.unit_price) || 0;
       if (isEditing) {
         await api.put(`/medicines/${medicine.id}`, {
           name: formData.name,
           generic_name: formData.generic_name,
           category: formData.category,
           department: formData.department,
+          schedule_type: formData.schedule_type,
           dosage: formData.dosage,
           unit: formData.unit,
+          unit_price: priceVal,
           supplier_name: formData.supplier_name,
           supplier_contact: formData.supplier_contact,
           min_threshold: parseInt(formData.min_threshold, 10),
           description: formData.description,
-          storage_req: formData.storage_req
+          storage_req: formData.storage_req,
         });
       } else {
         await api.post('/medicines', {
           ...formData,
+          unit_price: priceVal,
           min_threshold: parseInt(formData.min_threshold, 10),
-          initial_stock: parseInt(formData.initial_stock, 10)
+          initial_stock: parseInt(formData.initial_stock, 10),
         });
       }
-      onSuccess();
+      onSuccess?.();
       onClose();
     } catch (err) {
       setError(err.response?.data?.detail || 'Operation failed');
@@ -141,240 +247,351 @@ export default function MedicineFormModal({ medicine, onClose, onSuccess }) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto animate-fade-in">
-      <div className="bg-white/90 dark:bg-[#18181D]/85 backdrop-blur-2xl rounded-2xl shadow-2xl w-full max-w-2xl my-8 overflow-hidden border border-white/80 dark:border-white/[0.1] transition-colors">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/70 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.04]">
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="bg-white dark:bg-[#121215] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden border border-slate-200/80 dark:border-zinc-800/90 transition-colors animate-scale-in">
+        {/* Sticky Header */}
+        <div className="shrink-0 flex items-center justify-between px-6 py-4 bg-slate-50/90 dark:bg-[#0D0D10] border-b border-slate-200/80 dark:border-zinc-800">
           <div>
-            <h3 className="font-bold text-slate-900 dark:text-zinc-50 text-base">
-              {isEditing ? 'Edit Medicine Profile' : 'Add New Hospital Medicine'}
+            <h3 className="font-bold text-base text-slate-900 dark:text-zinc-50">
+              {isEditing ? 'Edit Medicine Profile' : 'Add New Medicine'}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
-              {isEditing ? 'Update formulation, threshold, and supplier' : 'Includes inventory baseline & OpenFDA metadata integration'}
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+              {isEditing
+                ? 'Update formulation, drug schedule, ₹ unit price, threshold & supplier'
+                : 'Live OpenFDA drug registry autocomplete, Drug Schedule & FEFO batch setup'}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-white/[0.06] cursor-pointer"
+            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-500 dark:text-zinc-300 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs flex items-center space-x-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+        {/* Form Wrapping Scrollable Body & Sticky Footer */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 overflow-y-auto space-y-4">
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-          <div className="p-3.5 rounded-xl bg-teal-500/[0.08] dark:bg-teal-500/[0.1] border border-teal-500/20 dark:border-teal-500/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 backdrop-blur-xs">
-            <div>
-              <span className="text-xs font-bold text-teal-900 dark:text-teal-200 flex items-center space-x-1">
-                <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>OpenFDA Drug Database Integration</span>
-              </span>
-              <p className="text-[11px] text-teal-700 dark:text-teal-300">Autofill generic formulation, indications, and storage from FDA registry</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleOpenFdaSearch}
-              disabled={fdaLoading}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg flex items-center space-x-1.5 shrink-0 shadow-2xs disabled:opacity-50 cursor-pointer"
-            >
-              {fdaLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              <span>Query OpenFDA</span>
-            </button>
-          </div>
-          {fdaMessage && (
-            <p className="text-xs font-medium text-teal-700 dark:text-teal-300 bg-teal-500/10 dark:bg-teal-500/15 px-3 py-1.5 rounded-lg border border-teal-500/20">
-              {fdaMessage}
-            </p>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Brand / Product Name *</label>
-              <input
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g., Amoxicillin Trihydrate"
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Generic / Active Substance</label>
-              <input
-                type="text"
-                value={formData.generic_name}
-                onChange={(e) => setFormData({ ...formData, generic_name: e.target.value })}
-                placeholder="e.g., Amoxicillin"
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Category</label>
-              <select
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
+            {/* OpenFDA Banner */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#18181C] border border-slate-200/80 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <span className="text-xs font-bold text-teal-600 dark:text-emerald-400 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>OpenFDA Autocomplete Active</span>
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  Type 3+ characters in Medicine Name for live suggestions or click Query OpenFDA
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleManualOpenFdaLookup}
+                disabled={fdaLoading}
+                className="px-3.5 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 rounded-xl flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer active:scale-[0.98]"
               >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c} className="bg-white dark:bg-[#18181D] text-slate-900 dark:text-zinc-100">{c}</option>
-                ))}
-              </select>
+                {fdaLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>Query OpenFDA</span>
+              </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Hospital Department</label>
-              <select
-                value={formData.department}
-                onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              >
-                {DEPARTMENTS.map((d) => (
-                  <option key={d} value={d} className="bg-white dark:bg-[#18181D] text-slate-900 dark:text-zinc-100">{d}</option>
-                ))}
-              </select>
+            {fdaMessage && (
+              <div className="text-xs font-medium text-teal-700 dark:text-emerald-300 bg-teal-50 dark:bg-emerald-500/10 border border-teal-200/70 dark:border-emerald-500/25 px-3 py-2 rounded-xl flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span>{fdaMessage}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Brand / Medicine Name */}
+              <div className="relative" ref={suggestBoxRef}>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Medicine Name *
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="Type e.g. Amoxicillin, Atorvastatin..."
+                    className="w-full px-3.5 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:border-teal-600 dark:focus:border-emerald-500 focus:outline-hidden"
+                  />
+                  {fdaLoading && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400 absolute right-3 top-3" />
+                  )}
+                </div>
+
+                {showSuggestions && suggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1 z-40 bg-white dark:bg-[#121215] border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-xl overflow-hidden max-h-56 overflow-y-auto">
+                    <div className="px-3 py-1.5 bg-slate-50 dark:bg-white/[0.04] text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      OpenFDA Suggestions
+                    </div>
+                    {suggestions.map((s, idx) => (
+                      <button
+                        key={`${s.name}-${idx}`}
+                        type="button"
+                        onClick={() => applySuggestion(s)}
+                        className="w-full px-3.5 py-2 text-left hover:bg-teal-50 dark:hover:bg-white/[0.05] border-t border-slate-100 dark:border-zinc-800/70 cursor-pointer"
+                      >
+                        <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                          {s.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                          {s.generic_name} {s.manufacturer ? `· ${s.manufacturer}` : ''}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Generic / Active Substance
+                </label>
+                <input
+                  type="text"
+                  value={formData.generic_name}
+                  onChange={(e) => setFormData({ ...formData, generic_name: e.target.value })}
+                  placeholder="e.g., Amoxicillin"
+                  className="w-full px-3.5 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:border-teal-600 dark:focus:border-emerald-500 focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Drug Schedule Classification *
+                </label>
+                <div className="relative w-full">
+                  <select
+                    value={formData.schedule_type}
+                    onChange={(e) => setFormData({ ...formData, schedule_type: e.target.value })}
+                    className="appearance-none w-full pl-3.5 pr-9 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:border-teal-600 dark:focus:border-emerald-500 focus:outline-hidden cursor-pointer"
+                  >
+                    {DRUG_SCHEDULES.map((sc) => (
+                      <option key={sc} value={sc} className="bg-white dark:bg-[#121215]">
+                        {sc}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Category
+                </label>
+                <div className="relative w-full">
+                  <select
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="appearance-none w-full pl-3.5 pr-9 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:border-teal-600 dark:focus:border-emerald-500 focus:outline-hidden cursor-pointer"
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c} className="bg-white dark:bg-[#121215]">
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Hospital Department
+                </label>
+                <div className="relative w-full">
+                  <select
+                    value={formData.department}
+                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                    className="appearance-none w-full pl-3.5 pr-9 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:border-teal-600 dark:focus:border-emerald-500 focus:outline-hidden cursor-pointer"
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d} className="bg-white dark:bg-[#121215]">
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Unit Price (₹) *
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  value={formData.unit_price}
+                  onChange={(e) => setFormData({ ...formData, unit_price: e.target.value })}
+                  placeholder="e.g., 145.00"
+                  className="w-full px-3.5 py-2 text-sm font-semibold border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:border-teal-600 dark:focus:border-emerald-500 focus:outline-hidden"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Dosage
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.dosage}
+                    onChange={(e) => setFormData({ ...formData, dosage: e.target.value })}
+                    placeholder="500"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:outline-hidden"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Unit
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.unit}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    placeholder="tablets"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:outline-hidden"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Supplier / Manufacturer
+                </label>
+                <input
+                  type="text"
+                  value={formData.supplier_name}
+                  onChange={(e) => setFormData({ ...formData, supplier_name: e.target.value })}
+                  placeholder="e.g., Cipla Ltd"
+                  className="w-full px-3.5 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Min Stock Threshold *
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={formData.min_threshold}
+                  onChange={(e) => setFormData({ ...formData, min_threshold: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm font-semibold border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Storage Conditions
+                </label>
+                <input
+                  type="text"
+                  value={formData.storage_req}
+                  onChange={(e) => setFormData({ ...formData, storage_req: e.target.value })}
+                  placeholder="Room Temp (20-25°C)"
+                  className="w-full px-3.5 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:outline-hidden"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Dosage & Strength</label>
-              <input
-                type="text"
-                value={formData.dosage}
-                onChange={(e) => setFormData({ ...formData, dosage: e.target.value })}
-                placeholder="e.g., 500"
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Unit of Measure</label>
-              <input
-                type="text"
-                value={formData.unit}
-                onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                placeholder="e.g., tablets, capsules, vials, mg/ml"
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Supplier / Manufacturer</label>
-              <input
-                type="text"
-                value={formData.supplier_name}
-                onChange={(e) => setFormData({ ...formData, supplier_name: e.target.value })}
-                placeholder="e.g., Pfizer Pharmaceuticals"
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Supplier Contact</label>
-              <input
-                type="text"
-                value={formData.supplier_contact}
-                onChange={(e) => setFormData({ ...formData, supplier_contact: e.target.value })}
-                placeholder="e.g., +1-800-879-3477"
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              />
-            </div>
+            {!isEditing && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-[#18181C] border border-slate-200/70 dark:border-zinc-800">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Initial Stock Qty
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.initial_stock}
+                    onChange={(e) => setFormData({ ...formData, initial_stock: e.target.value })}
+                    className="w-full px-3 py-1.5 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#121215] text-slate-900 dark:text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    FEFO Batch Lot #
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.initial_batch_number}
+                    onChange={(e) =>
+                      setFormData({ ...formData, initial_batch_number: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#121215] text-slate-900 dark:text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Expiry Date
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.initial_expiry_date}
+                    onChange={(e) =>
+                      setFormData({ ...formData, initial_expiry_date: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#121215] text-slate-900 dark:text-zinc-100"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                Min Stock Threshold (triggers reorder) *
+                Clinical Indications & Storage Notes
               </label>
-              <input
-                type="number"
-                min="1"
-                required
-                value={formData.min_threshold}
-                onChange={(e) => setFormData({ ...formData, min_threshold: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 font-bold focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Storage Requirements</label>
-              <input
-                type="text"
-                value={formData.storage_req}
-                onChange={(e) => setFormData({ ...formData, storage_req: e.target.value })}
-                placeholder="e.g., Refrigerate 2-8°C"
-                className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
+              <textarea
+                rows="2"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Clinical indications and storage instructions"
+                className="w-full px-3.5 py-2 text-sm border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#18181C] text-slate-900 dark:text-zinc-100 focus:border-teal-600 dark:focus:border-emerald-500 focus:outline-hidden"
               />
             </div>
           </div>
 
-          {!isEditing && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-white/60 dark:bg-white/[0.03] border border-slate-200/60 dark:border-white/[0.06] backdrop-blur-xs">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Initial Stock Qty</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={formData.initial_stock}
-                  onChange={(e) => setFormData({ ...formData, initial_stock: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-lg bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Initial Batch Lot #</label>
-                <input
-                  type="text"
-                  value={formData.initial_batch_number}
-                  onChange={(e) => setFormData({ ...formData, initial_batch_number: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-lg bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Initial Expiry Date</label>
-                <input
-                  type="date"
-                  value={formData.initial_expiry_date}
-                  onChange={(e) => setFormData({ ...formData, initial_expiry_date: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-lg bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Description / Clinical Notes</label>
-            <textarea
-              rows="2"
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Clinical indications and administration notes"
-              className="w-full px-3 py-2 text-sm border border-slate-200/80 dark:border-white/[0.09] rounded-xl bg-white/70 dark:bg-white/[0.04] text-slate-900 dark:text-zinc-100 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 focus:outline-hidden"
-            />
-          </div>
-
-          <div className="pt-2 flex items-center justify-end space-x-3">
+          {/* Sticky Footer */}
+          <div className="shrink-0 px-6 py-4 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-white/[0.01] flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:bg-slate-100/80 dark:hover:bg-white/[0.05] rounded-xl cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-[#18181C] hover:bg-slate-200/70 rounded-xl cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl shadow-xs disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 rounded-xl shadow-xs disabled:opacity-50 cursor-pointer active:scale-[0.98]"
             >
               {submitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Medicine'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
